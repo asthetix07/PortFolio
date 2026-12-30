@@ -2,14 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Media, MasonryGrid, Text, Column, Flex, Spinner } from "@once-ui-system/core";
-import { supabase } from "@/lib/supabase";
 
 interface DBGalleryImage {
   id: string;
   src: string;
   alt: string;
   orientation: "horizontal" | "vertical";
-  created_at: string;
 }
 
 /**
@@ -30,34 +28,9 @@ function fullResCloudinaryUrl(url: string): string {
   return url.replace("/upload/", "/upload/f_auto,q_auto/");
 }
 
-export default function GalleryView() {
-  const [images, setImages] = useState<DBGalleryImage[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function GalleryView({ images }: { images: DBGalleryImage[] }) {
   const [lightboxImage, setLightboxImage] = useState<DBGalleryImage | null>(null);
   const [fullResLoaded, setFullResLoaded] = useState(false);
-
-  useEffect(() => {
-    async function fetchGalleryImages() {
-      try {
-        const { data, error } = await supabase
-          .from("gallery")
-          .select("*")
-          .order("created_at", { ascending: false });
-
-        if (error) {
-          console.error("Error fetching gallery images from Supabase:", error);
-        } else if (data && data.length > 0) {
-          setImages(data);
-        }
-      } catch (err) {
-        console.error("Failed to query Supabase gallery:", err);
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchGalleryImages();
-  }, []);
 
   // Close lightbox on Escape key
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
@@ -86,10 +59,6 @@ export default function GalleryView() {
   function closeLightbox() {
     setLightboxImage(null);
     setFullResLoaded(false);
-  }
-
-  if (loading) {
-    return null;
   }
 
   if (images.length === 0) {

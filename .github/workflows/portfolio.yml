@@ -1,0 +1,40 @@
+name: Portfolio CI/CD
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      SUPABASE_SECRET_KEY: local-test-key
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Check Altare scripts and release rules
+        run: |
+          for file in deploy/altare/*.sh; do bash -n "$file"; done
+          sh -n deploy/altare/portfolio.sh
+          bash tests/watch.sh
+          python3 -m unittest discover -s deploy/altare -v
+      - name: Build Next.js
+        run: |
+          npm ci --include=dev
+          npm run build
+      - name: Test admin forms and API with local fixtures
+        run: node --test tests/admin-content.test.mjs

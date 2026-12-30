@@ -1,5 +1,6 @@
 import { Flex, Meta, Schema } from "@once-ui-system/core";
 import GalleryView from "@/components/gallery/GalleryView";
+import { supabase } from "@/lib/supabase";
 import { baseURL, gallery, person } from "@/resources";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,14 @@ export async function generateMetadata() {
   });
 }
 
-export default function Gallery() {
+export default async function Gallery() {
+  const { data, error } = await supabase
+    .from("gallery")
+    .select("id, src, alt, orientation")
+    .order("created_at", { ascending: false });
+
+  if (error) console.error("Gallery query failed", error.code);
+
   return (
     <Flex maxWidth="l">
       <Schema
@@ -30,7 +38,7 @@ export default function Gallery() {
           image: `${baseURL}${person.avatar}`,
         }}
       />
-      <GalleryView />
+      <GalleryView images={data ?? []} />
     </Flex>
   );
 }

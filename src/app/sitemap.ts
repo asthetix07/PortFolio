@@ -2,6 +2,9 @@ import type { MetadataRoute } from "next";
 import { baseURL, routes as routesConfig } from "@/resources";
 import { supabase } from "@/lib/supabase";
 
+// Project titles determine public URLs and can change in the dashboard between builds.
+export const dynamic = "force-dynamic";
+
 // Routes that should never appear in the sitemap
 const EXCLUDED_ROUTES = ["/admin", "/admin/dashboard"];
 
@@ -47,14 +50,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const { data: blogData } = await supabase
       .from("blogs")
-      .select("slug, created_at, updated_at")
+      .select("slug, created_at")
       .eq("published", true)
       .order("created_at", { ascending: false });
 
     if (blogData) {
       blogs = blogData.map((post) => ({
         url: `${baseURL}/blog/${post.slug}`,
-        lastModified: post.updated_at || post.created_at,
+        lastModified: post.created_at,
         changeFrequency: "weekly" as const,
         priority: 0.7,
       }));
@@ -68,7 +71,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const { data: projectData } = await supabase
       .from("projects")
-      .select("title, created_at, updated_at")
+      .select("title, created_at")
       .order("created_at", { ascending: false });
 
     if (projectData) {
@@ -76,7 +79,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         const slug = project.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
         return {
           url: `${baseURL}/work/${slug}`,
-          lastModified: project.updated_at || project.created_at,
+          lastModified: project.created_at,
           changeFrequency: "monthly" as const,
           priority: 0.7,
         };

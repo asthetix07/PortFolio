@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { createAdminSession, sessionMaxAge } from "@/lib/admin-session";
 
 export async function POST(request: Request) {
   try {
@@ -29,26 +30,7 @@ export async function POST(request: Request) {
         { status: 500 }
       );
     }
-    const encoder = new TextEncoder();
-    const key = await crypto.subtle.importKey(
-      "raw",
-      encoder.encode(sessionSecret),
-      { name: "HMAC", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
-
-    const timestamp = Date.now().toString();
-    const signature = await crypto.subtle.sign(
-      "HMAC",
-      key,
-      encoder.encode(`admin-session:${timestamp}`)
-    );
-    const signatureHex = Array.from(new Uint8Array(signature))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-
-    const token = `${timestamp}.${signatureHex}`;
+    const token = createAdminSession(sessionSecret);
 
     const response = NextResponse.json({ success: true });
 
@@ -58,7 +40,7 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 8, // 8 hours
+      maxAge: sessionMaxAge,
     });
 
     return response;

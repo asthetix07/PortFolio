@@ -1,0 +1,4 @@
+deploy/altare/*.sh text eol=lf
+deploy/altare/*.conf text eol=lf
+deploy/altare/*.py text eol=lf
+tests/*.sh text eol=lf
