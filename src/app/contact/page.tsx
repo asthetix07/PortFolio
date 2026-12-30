@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import emailjs from "@emailjs/browser";
 import { Column, Heading, Text, Input, Button } from "@once-ui-system/core";
 
 export default function ContactPage() {
@@ -13,20 +12,18 @@ export default function ContactPage() {
     setStatus("sending");
 
     try {
-      await emailjs.send(
-        process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID!,
-        process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID!,
-        {
-          from_name: form.name,
-          from_email: form.email,
-          message: form.message,
-        },
-        process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY!
-      );
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      if (!response.ok) {
+        setStatus("error");
+        return;
+      }
       setStatus("success");
       setForm({ name: "", email: "", message: "" });
-    } catch (err) {
-      console.error(err);
+    } catch {
       setStatus("error");
     }
   }
@@ -46,6 +43,7 @@ export default function ContactPage() {
           <Input
             id="name"
             name="name"
+            maxLength={120}
             type="text"
             value={form.name}
             onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
@@ -59,6 +57,7 @@ export default function ContactPage() {
           <Input
             id="email"
             name="email"
+            maxLength={254}
             type="email"
             value={form.email}
             onChange={(e) => setForm((prev) => ({ ...prev, email: e.target.value }))}
@@ -72,6 +71,7 @@ export default function ContactPage() {
           <textarea
             id="message"
             name="message"
+            maxLength={5000}
             value={form.message}
             onChange={(e) => setForm((prev) => ({ ...prev, message: e.target.value }))}
             required

@@ -13,8 +13,8 @@ import {
 } from "@/types";
 import { home } from "./index";
 
-// IMPORTANT: Replace with your own domain address - it's used for SEO in meta tags and schema
-const baseURL: string = "https://ovrsenssy.me";
+// Public origin for metadata, structured data, sitemap and feeds.
+const baseURL: string = "https://akash.doodle-ai.me";
 
 const routes: RoutesConfig = {
   "/": true,
