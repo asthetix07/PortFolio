@@ -1,5 +1,5 @@
 #!/bin/bash
-# Root owns the control files and Supervisor socket. Run Git, CI lookup and npm as portfolio.
+# Root owns the control files and Supervisor socket. Run Git and npm as portfolio.
 set -euo pipefail
 releases=/opt/portfolio-releases
 app() {
@@ -35,9 +35,9 @@ deploy() {
     app nice -n 15 timeout 3600 bash /etc/portfolio/build.sh "$slot" "$target" || result=$?
     if [[ $result == 75 ]]; then return 0; fi
     [[ $result == 0 ]] || return 1
-    local approved
-    if [[ ! -f enabled ]] || ! approved=$(candidate) || [[ $approved != "$target" ]]; then
-        echo "$(date -Is) Skipping switch. Deployment disabled or commit no longer approved."
+    local latest
+    if [[ ! -f enabled ]] || ! latest=$(candidate) || [[ $latest != "$target" ]]; then
+        echo "$(date -Is) Skipping switch. Deployment paused or master could not be confirmed at $target."
         return 0
     fi
     printf '%s %s\n' "$previous" "$(<deployed)" > rollback || return 1
