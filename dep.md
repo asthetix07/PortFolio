@@ -13,18 +13,18 @@
 
 The portfolio has its own Nginx master, PID files, Supervisor socket, logs and login hook. Keep the other apps and Altare's startup command unchanged. DNS and sandbox restarts are separate from releases.
 
-## Pull-based CI/CD
+## Pull-based deployment
 
-1. [GitHub Actions](.github/workflows/portfolio.yml) runs on pull requests to `master`, pushes to `master` and manual requests. It uses GitHub's Ubuntu 24.04 ARM64 runners to check the release scripts, build Next.js with Node 22 and test the admin API against a local Supabase stand-in. A newer run supersedes older checks for the same event and ref. PRs and manual checks cannot cancel a push release. Actions needs only read access. Keep production credentials and SSH keys off the runner.
-2. Once enabled, the [watcher](deploy/altare/watch.sh) checks the public [PortFolio repository](https://github.com/asthetix07/PortFolio) every 120 seconds. [release.py](deploy/altare/release.py) requires successful, completed **push** CI for the exact current `master` SHA in that repository. PR checks and manual runs alone cannot deploy. Restrict who can push and review workflow changes before merging.
+1. The [watcher](deploy/altare/watch.sh) checks the public [PortFolio repository](https://github.com/asthetix07/PortFolio) every 120 seconds. [release.py](deploy/altare/release.py) uses Git to read `refs/heads/master` and compares it with `/etc/portfolio/deployed`. The watcher needs no GitHub Actions workflow, API token or runner.
+2. **Every change to master is eligible to deploy**, including direct pushes. Restrict who can push and review changes before merging. Unmerged PRs do not deploy. Automated tests are no longer a deployment requirement.
 3. [build.sh](deploy/altare/build.sh) fetches that commit into the inactive `blue/app` or `green/app` directory under `/opt/portfolio-releases`. The `portfolio` account runs Git and npm. Each release copies the server environment file, runs `npm ci` and builds locally. The original installation stays at `/opt/portfolio` as `bootstrap`.
-4. The watcher rechecks the branch and CI, switches the `current` symlink atomically and restarts only the `portfolio` worker. Expect a short interruption. It checks for HTTP 200 on the homepage and HTTP 401 on the signed-out session endpoint through Nginx. Failed health checks trigger application rollback and pause releases. A failed build leaves the active app running. A superseded commit is skipped.
+4. The watcher confirms the commit is still at the tip of `master`, switches the `current` symlink atomically and restarts only the `portfolio` worker. Expect a short interruption. It checks for HTTP 200 on the homepage and HTTP 401 on the signed-out session endpoint through Nginx. Failed health checks trigger application rollback and pause releases. A failed build leaves the active app running. A superseded commit is skipped.
 
 Admin edits write directly to Supabase and need no deployment. Application rollback leaves database rows and Cloudinary uploads unchanged. Preserve backups separately.
 
 ### Server configuration
 
-Use Ubuntu with the shared sandbox's Node 22 installation, npm, Git, Python 3, Supervisor, Nginx, curl, util-linux and coreutils. Allow outbound access to GitHub, its API, npm, Google Fonts and the configured service providers. Check disk and memory for the bootstrap copy, two builds, dependencies and cache.
+Use Ubuntu with the shared sandbox's Node 22 installation, npm, Git, Python 3, Supervisor, Nginx, curl, util-linux and coreutils. Allow outbound access to GitHub, npm, Google Fonts and the configured service providers. Check disk and memory for the bootstrap copy, two builds, dependencies and cache.
 
 Keep `/opt/portfolio/.env.local` private, owned by `portfolio:portfolio` with mode 600. It supplies the following settings.
 
@@ -40,7 +40,7 @@ Use a dedicated random session secret. Only the Supabase URL is public. The exis
 
 ## Upgrade the existing installation
 
-Run this once to migrate from the earlier archive deployment. The commands preserve the existing app and environment file. You can install the watcher before merging the PR that adds the workflow. The first automatic release replaces the live local snapshot with the approved Git revision, so check for uncommitted features you want to retain.
+Run this once to migrate from the earlier archive deployment. The commands preserve the existing app and environment file. The first automatic release replaces the live local snapshot with the latest version on `master`, so check for uncommitted features you want to retain.
 
 From the reviewed project directory in Windows PowerShell, copy just the deployment bundle to a fresh private staging directory. Use the primary SSH port and verify the host fingerprint.
 
@@ -93,16 +93,17 @@ curl -si --max-time 10 http://127.0.0.1:26923/api/admin-verify
 runuser -u portfolio -- env HOME=/opt/portfolio GIT_TERMINAL_PROMPT=0 python3 -I release.py "$(cat deployed)"
 ```
 
-Expect 200, 401 and the approved SHA for the first release. Before the first merge, a waiting message is expected. GitHub may return 404 until the workflow exists on `master`. If this persists after merging, check [Actions](https://github.com/asthetix07/PortFolio/actions/workflows/portfolio.yml) and repository access. Enable polling once ready.
+Expect 200, 401 and the current master SHA for the first release. If that commit is already live, the script prints nothing. Check Git connectivity if the command fails. Enable polling once ready.
 
 ```bash
 touch /etc/portfolio/enabled
 tail -f /var/log/portfolio/pull.log
 ```
 
-After the healthy release message, press Ctrl+C to leave the log and verify the SHA against the successful push run.
+After the healthy release message, press Ctrl+C to leave the log and verify the SHA against the current master branch.
 
 ```bash
+git ls-remote --exit-code https://github.com/asthetix07/PortFolio.git refs/heads/master
 cat /etc/portfolio/deployed
 readlink /opt/portfolio-releases/current
 runuser -u portfolio -- git -C /opt/portfolio-releases/current rev-parse HEAD
@@ -116,8 +117,8 @@ The public homepage should return 200 and the signed-out content request should 
 ### Pause, recover and roll back
 
 - To pause new deployments, move `/etc/portfolio/enabled` to `/etc/portfolio/paused`. Wait for any current switch or recovery to finish. Check `tail -n 80 /var/log/portfolio/{pull,next,nginx}.log`. A failed deployment also moves the marker automatically.
-- After resolving the problem, run `mv /etc/portfolio/paused /etc/portfolio/enabled`. A failed GitHub check or temporary network error leaves the current release in place. A failed push run can be rerun in Actions.
-- To change environment settings, edit the source file at `/opt/portfolio/.env.local` privately. The next approved commit picks up the changes. Previous builds retain their original settings, so check them before rollback.
+- After resolving the problem, run `mv /etc/portfolio/paused /etc/portfolio/enabled`. The watcher retries Git lookup errors automatically. A build or health check failure pauses releases until you resume them.
+- To change environment settings, edit the source file at `/opt/portfolio/.env.local` privately. The next commit on `master` picks up the changes. Previous builds retain their original settings, so check them before rollback.
 - Changes to privileged scripts or Supervisor settings require a separate reviewed installation. Pause polling, wait for an idle watcher, stop `portfolio-pull`, then repeat the bundle installation from a fresh staging directory. Use `reread`, `update` and start `portfolio-pull` if stopped. Resume only after checking status. The watcher never installs privileged files from Git.
 
 For manual recovery, `/etc/portfolio/rollback` records the previous target and SHA. Only reuse a previous slot if its build and SHA still match. A later build can reuse that directory. The original `bootstrap` remains available. Run this block in a Bash subshell as root **while paused**, after the watcher is idle.
@@ -143,7 +144,7 @@ For manual recovery, `/etc/portfolio/rollback` records the previous target and S
 )
 ```
 
-Keep releases paused until the fix has passed push CI. If the original migration itself failed, restore the saved Supervisor file, then run `supervisorctl -c /etc/portfolio/supervisord.conf reread` and `supervisorctl -c /etc/portfolio/supervisord.conf update` to return to the original worker directory.
+Keep releases paused until you have verified the fix on `master`. If the original migration itself failed, restore the saved Supervisor file, then run `supervisorctl -c /etc/portfolio/supervisord.conf reread` and `supervisorctl -c /etc/portfolio/supervisord.conf update` to return to the original worker directory.
 
 ## 1. Check the sandbox and choose a domain
 

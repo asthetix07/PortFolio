@@ -8,14 +8,14 @@ cd "$tmp"
 sha=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 active=bootstrap
 build_result=0
-approved_sha=$sha
+master_sha=$sha
 unhealthy_slot=none
 switches=""
-candidate() { echo "$approved_sha"; }
+candidate() { echo "$master_sha"; }
 readlink() { echo "$active"; }
 app() {
     [[ $* == *"build.sh $expected $sha" ]] || exit 2
-    approved_sha=$after_build
+    master_sha=$after_build
     return "$build_result"
 }
 switch_to() { active=$1; switches+=" $1"; }
@@ -28,14 +28,14 @@ after_build=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 poll
 [[ -f enabled && $switches == "" && $(<deployed) == bootstrap ]]
 
-approved_sha=$sha
+master_sha=$sha
 after_build=$sha
 poll
 [[ $switches == " blue/app" && $(<deployed) == "$sha" && $(<rollback) == "bootstrap bootstrap" ]]
 
 expected=green
 sha=cccccccccccccccccccccccccccccccccccccccc
-approved_sha=$sha
+master_sha=$sha
 after_build=$sha
 unhealthy_slot=green/app
 poll
