@@ -1,4 +1,4 @@
-name: Portfolio CI/CD
+name: Portfolio checks for Altare
 
 on:
   pull_request:
@@ -10,9 +10,15 @@ on:
 permissions:
   contents: read
 
+# Keep the newest push and each PR independent. Manual checks cannot cancel releases.
+concurrency:
+  group: portfolio-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
-    runs-on: ubuntu-24.04
+    # Use the hosted ARM64 pool. Altare builds its own native dependencies.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
       NEXT_TELEMETRY_DISABLED: '1'
